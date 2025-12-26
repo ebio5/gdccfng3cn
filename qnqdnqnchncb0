@@ -1,0 +1,169 @@
+package com.example.typingapp
+
+import android.content.Context
+import android.graphics.*
+import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.view.MotionEvent
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import kotlin.random.Random
+
+class MainActivity : AppCompatActivity() {
+
+    // 画面状態
+    enum class Screen { LOADING, MENU, GAME, SCORE }
+    private var currentScreen = Screen.LOADING
+
+    private lateinit var gameView: GameView
+    private var score = 0
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        gameView = GameView(this)
+        setContentView(gameView)
+
+        // ロード画面 1.5秒後にメニューに移行
+        Handler(Looper.getMainLooper()).postDelayed({
+            currentScreen = Screen.MENU
+            gameView.invalidate()
+        }, 1500)
+    }
+
+    inner class GameView(context: Context) : View(context) {
+
+        private val paint = Paint()
+
+        // プレイヤー・落下ブロック
+        private val rectSize = 100f
+        private var playerX = 400f
+        private var playerY = 1600f
+        private var fallingX = 0f
+        private var fallingY = 0f
+        private var speed = 15f
+
+        // ロードバー
+        private var loadingProgress = 0f
+
+        init {
+            resetFalling()
+
+            // ゲーム更新タイマー
+            Handler(Looper.getMainLooper()).post(object : Runnable {
+                override fun run() {
+                    if (currentScreen == Screen.GAME) {
+                        updateGame()
+                        invalidate()
+                    } else if (currentScreen == Screen.LOADING) {
+                        // ロードバーアニメーション
+                        loadingProgress += 20f
+                        if (loadingProgress > width - 200f) loadingProgress = width - 200f
+                        invalidate()
+                    }
+                    Handler(Looper.getMainLooper()).postDelayed(this, 30)
+                }
+            })
+        }
+
+        private fun resetFalling() {
+            fallingX = Random.nextInt(0, width - rectSize.toInt()).toFloat()
+            fallingY = -rectSize
+            speed = 15f
+        }
+
+        private fun updateGame() {
+            fallingY += speed
+
+            // 当たり判定
+            if (RectF(fallingX, fallingY, fallingX + rectSize, fallingY + rectSize)
+                    .intersect(RectF(playerX, playerY, playerX + rectSize, playerY + rectSize))
+            ) {
+                score++
+                speed = 15f + score / 2f   // スコアに応じて加速
+                resetFalling()
+            } else if (fallingY > height) {
+                // ゲームオーバー
+                currentScreen = Screen.SCORE
+            }
+        }
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            canvas.drawColor(Color.BLACK)
+
+            when(currentScreen) {
+                Screen.LOADING -> drawLoading(canvas)
+                Screen.MENU -> drawMenu(canvas)
+                Screen.GAME -> drawGame(canvas)
+                Screen.SCORE -> drawScore(canvas)
+            }
+        }
+
+        private fun drawLoading(canvas: Canvas) {
+            paint.color = Color.WHITE
+            paint.textSize = 100f
+            canvas.drawText("LOADING...", 200f, 800f, paint)
+
+            // 緑の進捗バー
+            paint.color = Color.GREEN
+            canvas.drawRect(100f, 900f, 100f + loadingProgress, 950f, paint)
+        }
+
+        private fun drawMenu(canvas: Canvas) {
+            paint.color = Color.CYAN
+            paint.textSize = 120f
+            canvas.drawText("TAP TO START", 150f, 1000f, paint)
+
+            paint.textSize = 60f
+            canvas.drawText("Score: $score", 150f, 1100f, paint)
+        }
+
+        private fun drawGame(canvas: Canvas) {
+            // 落下ブロック
+            paint.color = Color.RED
+            canvas.drawRect(fallingX, fallingY, fallingX + rectSize, fallingY + rectSize, paint)
+
+            // プレイヤー
+            paint.color = Color.BLUE
+            canvas.drawRect(playerX, playerY, playerX + rectSize, playerY + rectSize, paint)
+
+            // スコア表示
+            paint.color = Color.WHITE
+            paint.textSize = 80f
+            canvas.drawText("Score: $score", 50f, 100f, paint)
+        }
+
+        private fun drawScore(canvas: Canvas) {
+            paint.color = Color.YELLOW
+            paint.textSize = 100f
+            canvas.drawText("GAME OVER", 150f, 800f, paint)
+            canvas.drawText("Score: $score", 150f, 1000f, paint)
+            paint.textSize = 60f
+            canvas.drawText("Tap to return to menu", 100f, 1200f, paint)
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            if(event.action == MotionEvent.ACTION_DOWN) {
+                when(currentScreen) {
+                    Screen.MENU -> {
+                        currentScreen = Screen.GAME
+                        score = 0
+                        resetFalling()
+                    }
+                    Screen.GAME -> {
+                        // 左右操作
+                        playerX = if (event.x < width/2) (playerX - 100f).coerceAtLeast(0f)
+                        else (playerX + 100f).coerceAtMost(width - rectSize)
+                    }
+                    Screen.SCORE -> {
+                        currentScreen = Screen.MENU
+                    }
+                    else -> {}
+                }
+                invalidate()
+            }
+            return true
+        }
+    }
+}
